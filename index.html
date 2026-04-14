@@ -1,0 +1,1581 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pilotage Formation — Bloc opératoire</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #08111e;
+      --bg-card: #0e1e32;
+      --bg-card2: #0b1829;
+      --border: rgba(255,255,255,0.07);
+      --border2: rgba(255,255,255,0.12);
+      --primary: #22c7d8;
+      --primary-dim: rgba(34,199,216,0.12);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --violet: #8b5cf6;
+      --text: #d8eaff;
+      --text-muted: #7e97b5;
+      --radius: 14px;
+      --radius-sm: 8px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .hidden { display: none !important; }
+    #auth-screen {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at top, #0e223d 0, #08111e 50%);
+      padding: 24px;
+      z-index: 1000;
+    }
+    .auth-card, .modal, .card, .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      box-shadow: 0 20px 60px rgba(0,0,0,.35);
+    }
+    .auth-card {
+      width: 100%; max-width: 460px;
+      padding: 34px;
+    }
+    .auth-card h1 { font-size: 24px; margin-bottom: 6px; }
+    .auth-sub { color: var(--text-muted); margin-bottom: 22px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 14px;
+      background: #08111e;
+      color: var(--text);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius-sm);
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--primary);
+    }
+    textarea { resize: vertical; min-height: 86px; font-family: inherit; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 14px;
+      background: #14263d;
+      color: var(--text);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn-primary { background: var(--primary); color: #08111e; border-color: var(--primary); }
+    .btn-danger { background: rgba(239,68,68,.12); color: #fca5a5; border-color: rgba(239,68,68,.3); }
+    .btn-success { background: rgba(16,185,129,.14); color: #86efac; border-color: rgba(16,185,129,.25); }
+    .btn-sm { padding: 7px 10px; font-size: 12px; }
+    .auth-grid { display: grid; gap: 10px; }
+    .auth-note {
+      margin-top: 18px;
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .app-shell { min-height: 100vh; }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; gap: 16px;
+      padding: 14px 24px;
+      background: rgba(8,17,30,.94);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+    }
+    .topbar-title h1 { font-size: 18px; }
+    .topbar-title p { color: var(--text-muted); font-size: 11px; }
+    .topbar-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 10px;
+      background: var(--primary-dim);
+      color: var(--primary);
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .role-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: #08111e;
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .page-wrap { max-width: 1450px; margin: 0 auto; padding: 22px; }
+    .banner {
+      padding: 22px;
+      border: 1px solid rgba(34,199,216,.2);
+      border-radius: var(--radius);
+      background: linear-gradient(135deg, #0f2744, #0b1830);
+      margin-bottom: 18px;
+    }
+    .banner h2 { font-size: 18px; margin-bottom: 8px; }
+    .banner p { color: var(--text-muted); line-height: 1.55; max-width: 900px; }
+    .stats-grid, .kpi-grid, .admin-stats-grid {
+      display: grid; gap: 12px;
+    }
+    .stats-grid { grid-template-columns: repeat(4, 1fr); margin-top: 18px; }
+    .kpi-grid { grid-template-columns: repeat(5, 1fr); margin-bottom: 16px; }
+    .admin-stats-grid { grid-template-columns: repeat(4, 1fr); margin-bottom: 18px; }
+    .stat-card, .admin-stat-card, .kpi-card {
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-card);
+    }
+    .stat-label, .admin-stat-label, .kpi-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+    .stat-value, .admin-stat-val, .kpi-val {
+      margin-top: 4px;
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--primary);
+    }
+    .profiles-bar, .tabs, .filters, .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .profiles-bar { margin-bottom: 18px; }
+    .profile-chip {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 12px 8px 8px;
+      border: 1px solid var(--border2);
+      border-radius: 999px;
+      background: var(--bg-card);
+      cursor: pointer;
+    }
+    .profile-chip.active { outline: 2px solid var(--chip-color, var(--primary)); }
+    .avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; color: #08111e;
+      background: var(--chip-color, var(--primary));
+    }
+    .profile-chip .meta { line-height: 1.2; }
+    .profile-chip .name { font-weight: 700; }
+    .profile-chip .sub { font-size: 11px; color: var(--text-muted); }
+    .tabs {
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .tab {
+      padding: 10px 14px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      font-weight: 700;
+    }
+    .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+    .tab.admin-tab.active { color: var(--warning); border-bottom-color: var(--warning); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .grid-2, .grid-3 {
+      display: grid; gap: 16px;
+    }
+    .grid-2 { grid-template-columns: 1fr 1fr; }
+    .grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+    .card { padding: 18px; margin-bottom: 16px; }
+    .card-title, .section-head {
+      font-weight: 800;
+      font-size: 13px;
+      margin-bottom: 14px;
+      color: #d9ecff;
+    }
+    .section-head {
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .chart-box { height: 240px; position: relative; }
+    .ring-wrap { position: relative; width: 82px; height: 82px; margin: 0 auto 8px; }
+    .ring-label {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; font-weight: 900; color: var(--primary);
+    }
+    .spec-block {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .spec-head {
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 16px;
+      border-left: 3px solid var(--spec-color, var(--primary));
+      border-bottom: 1px solid var(--border);
+    }
+    .spec-title { font-weight: 800; flex: 1; }
+    .spec-badge {
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(255,255,255,.07);
+    }
+    .progress {
+      width: 110px; height: 7px; background: rgba(255,255,255,.08);
+      border-radius: 999px; overflow: hidden;
+    }
+    .progress span { display: block; height: 100%; }
+    .skills { padding: 8px 16px; }
+    .skill { padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .skill:last-child { border-bottom: 0; }
+    .skill-top { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+    .skill-name { flex: 1; }
+    .skill-status { margin-top: 4px; color: var(--text-muted); font-size: 11px; }
+    .levels { display: flex; gap: 4px; }
+    .lvl {
+      width: 28px; height: 28px; border-radius: 7px;
+      border: 1px solid var(--border2);
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .lvl.active { background: var(--primary-dim); color: var(--primary); border-color: var(--primary); }
+    .log-header, .log-row {
+      display: grid;
+      grid-template-columns: 110px 130px 80px 1fr 42px;
+      gap: 8px;
+      align-items: center;
+      padding: 10px 12px;
+    }
+    .log-header {
+      color: var(--text-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+    }
+    .log-row { border-bottom: 1px solid var(--border); }
+    .log-row:last-child { border-bottom: 0; }
+    .pill {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(34,199,216,.1);
+      color: var(--primary);
+      border: 1px solid rgba(34,199,216,.25);
+    }
+    .team-table {
+      width: 100%; border-collapse: collapse;
+    }
+    .team-table th, .team-table td {
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .team-table th {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .stars { display: flex; gap: 4px; }
+    .star {
+      background: transparent;
+      border: none;
+      color: rgba(255,255,255,.22);
+      font-size: 22px;
+      cursor: pointer;
+    }
+    .star.on { color: var(--warning); }
+    .eval-row {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 0;
+    }
+    .eval-row:last-child { border-bottom: 0; }
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.55);
+      display: none; align-items: center; justify-content: center;
+      padding: 24px;
+      z-index: 200;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal { width: 100%; max-width: 460px; padding: 24px; }
+    .modal h3 { margin-bottom: 16px; }
+    .modal-actions { margin-top: 18px; display: flex; gap: 10px; justify-content: flex-end; }
+    .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+    .swatch {
+      width: 30px; height: 30px; border-radius: 50%;
+      border: 2px solid transparent; cursor: pointer;
+    }
+    .swatch.active { border-color: white; transform: scale(1.08); }
+    .empty {
+      padding: 24px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+    .info-box, .view-as-banner, .warning-box {
+      margin-bottom: 14px;
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-size: 13px;
+    }
+    .info-box {
+      background: rgba(34,199,216,.08);
+      border: 1px solid rgba(34,199,216,.2);
+      color: #bdeff6;
+    }
+    .warning-box {
+      background: rgba(245,158,11,.08);
+      border: 1px solid rgba(245,158,11,.25);
+      color: #fbd38d;
+    }
+    .view-as-banner {
+      background: rgba(139,92,246,.12);
+      border: 1px solid rgba(139,92,246,.3);
+      color: #ddd6fe;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    #toast {
+      position: fixed;
+      bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+      background: #18314d;
+      color: white;
+      border: 1px solid var(--border2);
+      border-radius: 999px;
+      padding: 10px 18px;
+      opacity: 0;
+      transition: .25s;
+      z-index: 300;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    @media (max-width: 1024px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .stats-grid, .kpi-grid, .admin-stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 720px) {
+      .stats-grid, .kpi-grid, .admin-stats-grid { grid-template-columns: 1fr; }
+      .topbar { align-items: flex-start; flex-direction: column; }
+      .topbar-actions { margin-left: 0; }
+      .log-header, .log-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="auth-screen">
+    <div class="auth-card">
+      <h1>🏥 Pilotage Formation</h1>
+      <p class="auth-sub">Bloc opératoire · Suivi tutorat · Vue administration</p>
+      <div class="warning-box">
+        Cette version est sécurisée côté front : aucune clé <strong>service_role</strong> n'est exposée. Pour la création réelle des utilisateurs, prévoyez une Edge Function Supabase sécurisée côté serveur.
+      </div>
+      <div id="auth-error" class="warning-box hidden"></div>
+      <div class="auth-grid">
+        <div class="form-group">
+          <label>Email</label>
+          <input id="login-email" type="email" placeholder="admin@bloc-demo.fr" autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label>Mot de passe</label>
+          <input id="login-pwd" type="password" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+        <button class="btn btn-primary" id="login-btn">Se connecter</button>
+        <button class="btn" id="demo-admin-btn">Démo admin</button>
+        <button class="btn" id="demo-user-btn">Démo utilisateur</button>
+      </div>
+      <p class="auth-note">
+        Démonstration incluse avec profils de test. En production, stockez les rôles et les données en base via Supabase + RLS.
+      </p>
+    </div>
+  </div>
+  <div id="toast"></div>
+  <div id="main-app" class="app-shell hidden">
+    <header class="topbar">
+      <div style="font-size:22px">🏥</div>
+      <div class="topbar-title">
+        <h1>Pilotage formation — Bloc opératoire</h1>
+        <p>Administration des utilisateurs, progression individuelle, lecture équipe et profils démo</p>
+      </div>
+      <div class="topbar-actions">
+        <div class="badge">
+          <span id="user-name-badge">Utilisateur</span>
+          <span id="user-role-badge" class="role-pill">USER</span>
+        </div>
+        <button class="btn btn-sm" onclick="seedDemoProfiles()">Profils démo</button>
+        <button class="btn btn-sm" onclick="exportData()">Export JSON</button>
+        <button class="btn btn-primary btn-sm" onclick="openProfileModal()">Nouvel apprenant</button>
+        <button class="btn btn-danger btn-sm" onclick="doLogout()">Déconnexion</button>
+      </div>
+    </header>
+    <div class="page-wrap">
+      <div id="view-as-banner" class="view-as-banner hidden">
+        <span>👁 Vous consultez les données de : <strong id="view-as-name"></strong></span>
+        <button class="btn btn-sm" onclick="exitViewAs()">Revenir à ma vue</button>
+      </div>
+      <div class="banner">
+        <h2>Tableau de pilotage pédagogique</h2>
+        <p>
+          L'administrateur crée des comptes, attribue des rôles <strong>utilisateur</strong> ou <strong>administrateur</strong>, accède à l'ensemble des apprenants et suit la performance globale. Chaque utilisateur standard ne voit que ses propres apprenants et sa propre progression.
+        </p>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Compétences totales</div><div id="global-total-skills" class="stat-value">44</div></div>
+          <div class="stat-card"><div class="stat-label">Apprenants suivis</div><div id="global-learners" class="stat-value">0</div></div>
+          <div class="stat-card"><div class="stat-label">Heures équipe</div><div id="global-team-hours" class="stat-value">0h</div></div>
+          <div class="stat-card"><div class="stat-label">Progression moyenne</div><div id="global-team-pct" class="stat-value">0%</div></div>
+        </div>
+      </div>
+      <div id="profiles" class="profiles-bar"></div>
+      <div class="tabs">
+        <button class="tab active" onclick="showTab('dashboard', this)">📊 Dashboard</button>
+        <button class="tab" onclick="showTab('competences', this)">📋 Compétences</button>
+        <button class="tab" onclick="showTab('vacations', this)">⏱ Temps &amp; vacations</button>
+        <button class="tab" onclick="showTab('bilan', this)">📝 Bilan formatif</button>
+        <button class="tab" onclick="showTab('equipe', this)">👥 Vue équipe</button>
+        <button class="tab admin-tab hidden" id="admin-tab-btn" onclick="showTab('admin', this)">🔑 Administration</button>
+      </div>
+      <section id="tab-dashboard" class="tab-panel active">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="ring-wrap">
+              <canvas id="chart-ring" width="82" height="82"></canvas>
+              <div class="ring-label" id="ring-pct">0%</div>
+            </div>
+            <div style="text-align:center;color:var(--text-muted);font-size:11px" id="kpi-pts">0 / 132 pts</div>
+          </div>
+          <div class="kpi-card"><div class="kpi-val" id="kpi-val">0</div><div class="kpi-label">Compétences validées</div></div>
+          <div class="kpi-card"><div class="kpi-val" id="kpi-pra">0</div><div class="kpi-label">En pratique</div></div>
+          <div class="kpi-card"><div class="kpi-val" id="kpi-obs">0</div><div class="kpi-label">Observées</div></div>
+          <div class="kpi-card"><div class="kpi-val" id="kpi-hours">0h</div><div class="kpi-label">Heures cumulées</div></div>
+        </div>
+        <div class="grid-2">
+          <div class="card"><div class="card-title">Progression globale</div><div class="chart-box"><canvas id="chart-stacks"></canvas></div></div>
+          <div class="card"><div class="card-title">Radar par spécialité</div><div class="chart-box"><canvas id="chart-radar"></canvas></div></div>
+        </div>
+        <div class="grid-2">
+          <div class="card"><div class="card-title">Évolution des vacations</div><div class="chart-box"><canvas id="chart-timeline"></canvas></div></div>
+          <div class="card"><div class="card-title">Score par spécialité</div><div class="chart-box"><canvas id="chart-hbar"></canvas></div></div>
+        </div>
+      </section>
+      <section id="tab-competences" class="tab-panel">
+        <div id="filters" class="filters"></div>
+        <div id="competences"></div>
+      </section>
+      <section id="tab-vacations" class="tab-panel">
+        <div class="grid-2">
+          <div class="card">
+            <div class="section-head">Fiche apprenant / professionnel en parcours</div>
+            <div class="form-group"><label>Nom complet</label><input id="t-name" type="text" oninput="debouncedSave()" /></div>
+            <div class="form-group"><label>Date d'arrivée</label><input id="t-arrival" type="date" oninput="debouncedSave()" /></div>
+            <div class="form-group"><label>Tuteur référent</label><input id="t-tutor" type="text" oninput="debouncedSave()" /></div>
+            <div class="form-group"><label>Service / pôle</label><input id="t-service" type="text" oninput="debouncedSave()" /></div>
+            <div class="form-group">
+              <label>Niveau initial</label>
+              <select id="t-level" onchange="debouncedSave()">
+                <option value="">— Sélectionner —</option>
+                <option value="Débutant">Débutant</option>
+                <option value="Intermédiaire">Intermédiaire</option>
+                <option value="Avancé">Avancé</option>
+              </select>
+            </div>
+            <div class="form-group"><label>Durée prévue (mois)</label><input id="t-duration" type="number" oninput="debouncedSave()" /></div>
+            <div class="section-head" style="margin-top:18px;">Ajouter une vacation</div>
+            <div class="form-group"><label>Date</label><input id="log-date" type="date" /></div>
+            <div class="form-group"><label>Spécialité</label><select id="log-spec"></select></div>
+            <div class="form-group"><label>Durée (heures)</label><input id="log-hours" type="number" step="0.5" placeholder="7.5" /></div>
+            <div class="form-group"><label>Note de vacation</label><textarea id="log-note" placeholder="Interventions observées, actes accompagnés, points pédagogiques..."></textarea></div>
+            <button class="btn btn-primary" onclick="addLog()">Enregistrer la vacation</button>
+          </div>
+          <div>
+            <div class="card">
+              <div class="section-head">Historique des vacations</div>
+              <div class="log-header"><span>Date</span><span>Spécialité</span><span>Heures</span><span>Note</span><span></span></div>
+              <div id="logs"></div>
+            </div>
+            <div class="card">
+              <div class="section-head">Récapitulatif des temps</div>
+              <div id="hours-summary"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="tab-bilan" class="tab-panel">
+        <div class="grid-2">
+          <div class="card">
+            <div class="section-head">Points forts</div>
+            <div class="form-group"><textarea id="b-strengths" oninput="debouncedSave()"></textarea></div>
+            <div class="section-head">Axes d'amélioration</div>
+            <div class="form-group"><textarea id="b-improve" oninput="debouncedSave()"></textarea></div>
+            <div class="section-head">Objectifs de la prochaine période</div>
+            <div class="form-group"><textarea id="b-goals" oninput="debouncedSave()"></textarea></div>
+            <button class="btn btn-primary" onclick="saveCurrentProfile()">Sauvegarder le bilan</button>
+          </div>
+          <div class="card">
+            <div class="section-head">Évaluation formative</div>
+            <div class="eval-row"><span>Technicité</span><div id="stars-tech" class="stars"></div></div>
+            <div class="eval-row"><span>Autonomie</span><div id="stars-auto" class="stars"></div></div>
+            <div class="eval-row"><span>Rigueur</span><div id="stars-rigu" class="stars"></div></div>
+            <div class="eval-row"><span>Communication</span><div id="stars-comm" class="stars"></div></div>
+            <div class="eval-row"><span>Gestion du stress</span><div id="stars-stre" class="stars"></div></div>
+            <div class="section-head" style="margin-top:18px;">Synthèse</div>
+            <div id="bilan-summary" class="empty">Aucun profil sélectionné.</div>
+          </div>
+        </div>
+      </section>
+      <section id="tab-equipe" class="tab-panel">
+        <div class="card">
+          <div class="section-head">Comparatif des apprenants</div>
+          <div style="overflow:auto">
+            <table class="team-table">
+              <thead>
+                <tr>
+                  <th>Apprenant</th>
+                  <th>Progression</th>
+                  <th>Validées</th>
+                  <th>Pratique</th>
+                  <th>Observées</th>
+                  <th>Heures</th>
+                  <th>Spécialités actives</th>
+                  <th>Niveau estimé</th>
+                </tr>
+              </thead>
+              <tbody id="team-body"><tr><td colspan="8" class="empty">Aucun apprenant.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section id="tab-admin" class="tab-panel">
+        <div class="info-box">
+          En production, la création d'un utilisateur doit passer par une <strong>Edge Function</strong> ou un backend sécurisé. Le front ne doit jamais contenir de clé d'administration.
+        </div>
+        <div class="admin-stats-grid">
+          <div class="admin-stat-card"><div class="admin-stat-val" id="admin-stat-users">0</div><div class="admin-stat-label">Utilisateurs</div></div>
+          <div class="admin-stat-card"><div class="admin-stat-val" id="admin-stat-learners">0</div><div class="admin-stat-label">Apprenants</div></div>
+          <div class="admin-stat-card"><div class="admin-stat-val" id="admin-stat-hours">0h</div><div class="admin-stat-label">Heures totales</div></div>
+          <div class="admin-stat-card"><div class="admin-stat-val" id="admin-stat-pct">0%</div><div class="admin-stat-label">Progression moyenne</div></div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+            <div class="section-head" style="margin:0;border:none;padding:0">Gestion des utilisateurs</div>
+            <div class="toolbar">
+              <button class="btn btn-primary btn-sm" onclick="openCreateUserModal()">Créer un compte</button>
+              <button class="btn btn-sm" onclick="seedDemoUsers()">Réinitialiser utilisateurs démo</button>
+            </div>
+          </div>
+          <div id="admin-user-list"></div>
+        </div>
+        <div class="card">
+          <div class="section-head">Vue globale — Tous les apprenants</div>
+          <div style="overflow:auto">
+            <table class="team-table">
+              <thead>
+                <tr>
+                  <th>Tuteur / utilisateur</th>
+                  <th>Apprenant</th>
+                  <th>Progression</th>
+                  <th>Validées</th>
+                  <th>Heures</th>
+                  <th>Niveau estimé</th>
+                  <th>Service</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-all-learners"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div id="profile-modal" class="modal-overlay">
+    <div class="modal">
+      <h3>Créer un apprenant</h3>
+      <div class="form-group"><label>Nom complet</label><input id="m-name" type="text" placeholder="Dupont Marie" /></div>
+      <div class="form-group"><label>Couleur</label><div id="swatches" class="swatches"></div></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeProfileModal()">Annuler</button>
+        <button class="btn btn-primary" onclick="confirmProfile()">Créer</button>
+      </div>
+    </div>
+  </div>
+  <div id="create-user-modal" class="modal-overlay">
+    <div class="modal">
+      <h3>Créer un compte</h3>
+      <div id="create-user-error" class="warning-box hidden"></div>
+      <div class="form-group"><label>Nom complet</label><input id="new-user-name" type="text" /></div>
+      <div class="form-group"><label>Email</label><input id="new-user-email" type="email" /></div>
+      <div class="form-group"><label>Mot de passe temporaire</label><input id="new-user-pwd" type="text" /></div>
+      <div class="form-group">
+        <label>Rôle</label>
+        <select id="new-user-role">
+          <option value="user">Utilisateur</option>
+          <option value="admin">Administrateur</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeCreateUserModal()">Annuler</button>
+        <button class="btn btn-primary" onclick="doCreateUser()">Créer</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    // =========================================================
+    // CONFIGURATION
+    // =========================================================
+    const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+    const SUPABASE_ANON = 'YOUR-ANON-KEY';
+    const EDGE_CREATE_USER_URL = `${SUPABASE_URL}/functions/v1/admin-create-user`;
+    const USE_SUPABASE = false; // set to true when your Supabase project is ready
+    const LOCAL_STORAGE_KEY = 'bloc-pilotage-v2';
+    const COLORS = ['#22c7d8','#10b981','#f59e0b','#8b5cf6','#ef4444','#ec4899','#6366f1','#f97316','#84cc16','#a855f7'];
+    // =========================================================
+    // COMPETENCY FRAMEWORK — 44 skills across 8 specialties
+    // =========================================================
+    const SPECS = [
+      {id:'CTX',badge:'TRANS',name:'Compétences transversales',short:'Transv.',icon:'🏥',color:'#3b82f6',skills:[
+        {id:'ctx1',n:"Accueil et installation du patient au bloc opératoire"},
+        {id:'ctx2',n:"Vérification de l'identité et du dossier patient"},
+        {id:'ctx3',n:"Application des protocoles d'hygiène et d'asepsie"},
+        {id:'ctx4',n:"Gestion et rangement du matériel chirurgical"},
+        {id:'ctx5',n:"Communication avec l'équipe pluridisciplinaire"},
+        {id:'ctx6',n:"Traçabilité et documentation des actes"}
+      ]},
+      {id:'ORT',badge:'ORTHO',name:'Chirurgie orthopédique',short:'Orthopédie',icon:'🦴',color:'#f59e0b',skills:[
+        {id:'ort1',n:"Préparation de la table opératoire en orthopédie"},
+        {id:'ort2',n:"Installation du patient et protection des appuis"},
+        {id:'ort3',n:"Instrumentation pour ostéosynthèse"},
+        {id:'ort4',n:"Gestion du matériel d'implants et prothèses"},
+        {id:'ort5',n:"Assistance en arthroplastie"},
+        {id:'ort6',n:"Traçabilité des implants"}
+      ]},
+      {id:'VIS',badge:'VISC',name:'Chirurgie viscérale',short:'Viscérale',icon:'🔬',color:'#10b981',skills:[
+        {id:'vis1',n:"Instrumentation laparoscopique de base"},
+        {id:'vis2',n:"Préparation du système d'insufflation"},
+        {id:'vis3',n:"Assistance en cholécystectomie laparoscopique"},
+        {id:'vis4',n:"Gestion de l'hémostase électrique"},
+        {id:'vis5',n:"Assistance en chirurgie colorectale"},
+        {id:'vis6',n:"Conversion laparoscopie vers laparotomie"}
+      ]},
+      {id:'URO',badge:'URO',name:'Chirurgie urologique',short:'Urologie',icon:'🔵',color:'#8b5cf6',skills:[
+        {id:'uro1',n:"Instrumentation en endoscopie urologique"},
+        {id:'uro2',n:"Préparation du matériel de résection"},
+        {id:'uro3',n:"Assistance en néphrectomie laparoscopique"},
+        {id:'uro4',n:"Gestion des systèmes d'irrigation"},
+        {id:'uro5',n:"Assistance en cystectomie et reconstruction"}
+      ]},
+      {id:'VAS',badge:'VASC',name:'Chirurgie vasculaire',short:'Vasculaire',icon:'🩸',color:'#ef4444',skills:[
+        {id:'vas1',n:"Préparation du matériel de chirurgie artérielle"},
+        {id:'vas2',n:"Assistance en endartériectomie carotidienne"},
+        {id:'vas3',n:"Gestion des prothèses vasculaires"},
+        {id:'vas4',n:"Instrumentation pour pontage"},
+        {id:'vas5',n:"Assistance en chirurgie veineuse"}
+      ]},
+      {id:'STE',badge:'STÉR',name:'Stérilisation et hygiène',short:'Stéril.',icon:'🧼',color:'#06b6d4',skills:[
+        {id:'ste1',n:"Pré-désinfection et décontamination du matériel"},
+        {id:'ste2',n:"Processus de stérilisation vapeur"},
+        {id:'ste3',n:"Contrôle et traçabilité des cycles"},
+        {id:'ste4',n:"Gestion des dispositifs à usage unique"},
+        {id:'ste5',n:"Conditionnement et stockage du matériel stérile"},
+        {id:'ste6',n:"Précautions standard et complémentaires"}
+      ]},
+      {id:'GYN',badge:'GYN',name:'Chirurgie gynécologique',short:'Gynéco',icon:'🌸',color:'#a855f7',skills:[
+        {id:'gyn1',n:"Installation en position gynécologique"},
+        {id:'gyn2',n:"Instrumentation en cœlioscopie gynécologique"},
+        {id:'gyn3',n:"Assistance en hystéroscopie opératoire"},
+        {id:'gyn4',n:"Assistance en chirurgie des annexes"},
+        {id:'gyn5',n:"Assistance en hystérectomie"}
+      ]},
+      {id:'ANE',badge:'ANES',name:'Aide anesthésie',short:'Anesth.',icon:'💉',color:'#94a3b8',skills:[
+        {id:'ane1',n:"Préparation du chariot d'anesthésie"},
+        {id:'ane2',n:"Assistance à l'induction anesthésique"},
+        {id:'ane3',n:"Surveillance peropératoire des paramètres vitaux"},
+        {id:'ane4',n:"Gestion des voies veineuses et perfusions"},
+        {id:'ane5',n:"Assistance en anesthésie loco-régionale"}
+      ]}
+    ];
+    const TOTAL_SKILLS = SPECS.reduce((sum, s) => sum + s.skills.length, 0);
+    const MAX_POINTS = TOTAL_SKILLS * 3;
+    // =========================================================
+    // GLOBAL STATE
+    // =========================================================
+    let sb = null;
+    let currentUser = null;
+    let currentRole = 'user';
+    let activeFilter = 'ALL';
+    let selectedColor = COLORS[0];
+    let charts = {};
+    let saveTimer = null;
+    let viewAsUid = null;
+    let viewAsName = null;
+    let appState = {
+      users: {},
+      currentUserId: null
+    };
+    // =========================================================
+    // DEMO DATA & MODELS
+    // =========================================================
+    function emptyProfile(name = '', color = COLORS[0], ownerId = '') {
+      const skills = {};
+      SPECS.forEach(spec => spec.skills.forEach(skill => skills[skill.id] = 0));
+      return {
+        id: 'p_' + cryptoRandom(),
+        ownerId,
+        name,
+        color,
+        createdAt: new Date().toISOString(),
+        learner: {
+          name,
+          arrival: '',
+          tutor: '',
+          service: '',
+          level: '',
+          duration: ''
+        },
+        skills,
+        logs: [],
+        bilan: {
+          strengths: '',
+          improve: '',
+          goals: '',
+          ratings: { tech: 0, auto: 0, rigu: 0, comm: 0, stre: 0 }
+        }
+      };
+    }
+    function defaultUser({ id, name, email, role, password }) {
+      return {
+        id,
+        name,
+        email,
+        role,
+        password,
+        isDemo: true,
+        profileIds: [],
+        createdAt: new Date().toISOString(),
+        settings: { currentProfileId: null }
+      };
+    }
+    function makeInitialDemoState() {
+      const admin = defaultUser({
+        id: 'u_admin_demo',
+        name: 'Admin Démo',
+        email: 'admin@bloc-demo.fr',
+        role: 'admin',
+        password: 'admin123'
+      });
+      const userA = defaultUser({
+        id: 'u_user_1',
+        name: 'Sophie Martin',
+        email: 'sophie@bloc-demo.fr',
+        role: 'user',
+        password: 'user123'
+      });
+      const userB = defaultUser({
+        id: 'u_user_2',
+        name: 'Karim Dubois',
+        email: 'karim@bloc-demo.fr',
+        role: 'user',
+        password: 'user123'
+      });
+      const admin2 = defaultUser({
+        id: 'u_admin_2',
+        name: 'Cadre Bloc',
+        email: 'cadre@bloc-demo.fr',
+        role: 'admin',
+        password: 'admin123'
+      });
+      const p1 = emptyProfile('Emma Laurent', COLORS[0], userA.id);
+      const p2 = emptyProfile('Lina Robert', COLORS[1], userA.id);
+      const p3 = emptyProfile('Thomas Ali', COLORS[2], userB.id);
+      [p1, p2, p3].forEach((p, index) => {
+        const keys = Object.keys(p.skills);
+        keys.forEach((k, i) => p.skills[k] = i < (index + 1) * 6 ? ((i % 3) + 1) : 0);
+        p.learner.arrival = '2026-01-10';
+        p.learner.tutor = index < 2 ? userA.name : userB.name;
+        p.learner.service = ['Orthopédie', 'Stérilisation', 'Gynécologie'][index];
+        p.learner.level = ['Débutant', 'Intermédiaire', 'Débutant'][index];
+        p.learner.duration = ['4', '6', '5'][index];
+        p.logs.push({ id: 'l_' + cryptoRandom(), date: '2026-02-03', specId: 'CTX', hours: 7.5, note: 'Découverte du bloc et règles d\'hygiène.' });
+        p.logs.push({ id: 'l_' + cryptoRandom(), date: '2026-02-10', specId: 'ORT', hours: 7.5, note: 'Installation patient et instrumentation de base.' });
+        p.bilan.strengths = 'Bonne posture professionnelle et implication dans les apprentissages.';
+        p.bilan.improve = 'Renforcer la fluidité gestuelle et l\'anticipation du temps opératoire.';
+        p.bilan.goals = 'Consolider les compétences de traçabilité et gagner en autonomie sur les installations.';
+        p.bilan.ratings = { tech: 3 + index % 2, auto: 2 + index, rigu: 4, comm: 4, stre: 3 };
+      });
+      userA.profileIds = [p1.id, p2.id];
+      userA.settings.currentProfileId = p1.id;
+      userB.profileIds = [p3.id];
+      userB.settings.currentProfileId = p3.id;
+      const profiles = { [p1.id]: p1, [p2.id]: p2, [p3.id]: p3 };
+      return {
+        users: {
+          [admin.id]: admin,
+          [admin2.id]: admin2,
+          [userA.id]: userA,
+          [userB.id]: userB
+        },
+        profiles,
+        currentUserId: null
+      };
+    }
+    // =========================================================
+    // STORAGE
+    // =========================================================
+    const Storage = {
+      load() {
+        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (!raw) {
+          const state = makeInitialDemoState();
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+          return state;
+        }
+        try {
+          const parsed = JSON.parse(raw);
+          if (!parsed.profiles) parsed.profiles = {};
+          if (!parsed.users) parsed.users = {};
+          return parsed;
+        } catch {
+          const state = makeInitialDemoState();
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+          return state;
+        }
+      },
+      save(state) {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+      }
+    };
+    // =========================================================
+    // UTILITIES
+    // =========================================================
+    function cryptoRandom() {
+      return Math.random().toString(36).slice(2) + Date.now().toString(36);
+    }
+    function $(id) { return document.getElementById(id); }
+    function esc(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+    function toast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+    function sum(arr) { return arr.reduce((a, b) => a + b, 0); }
+    function specLabel(id) { return SPECS.find(s => s.id === id)?.short || id; }
+    function getUserById(id) { return appState.users[id] || null; }
+    function isAdmin() { return currentRole === 'admin'; }
+    function effectiveUserId() { return viewAsUid || currentUser?.id || null; }
+    function val(id) { return $(id)?.value || ''; }
+    function setVal(id, value) { if ($(id)) $(id).value = value || ''; }
+    function getVisibleProfiles() {
+      if (!currentUser) return [];
+      if (isAdmin() && !viewAsUid) {
+        return Object.values(appState.profiles || {}).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      }
+      const uid = effectiveUserId();
+      return Object.values(appState.profiles || {})
+        .filter(p => p.ownerId === uid)
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    }
+    function getCurrentProfile() {
+      const profiles = getVisibleProfiles();
+      const ownerId = effectiveUserId();
+      const owner = getUserById(ownerId);
+      let profileId = owner?.settings?.currentProfileId || null;
+      if (!profileId || !appState.profiles[profileId] || (appState.profiles[profileId].ownerId !== ownerId && !(isAdmin() && !viewAsUid))) {
+        profileId = profiles[0]?.id || null;
+        if (owner) owner.settings.currentProfileId = profileId;
+      }
+      return profileId ? appState.profiles[profileId] : null;
+    }
+    function setCurrentProfile(profileId) {
+      const ownerId = effectiveUserId();
+      const owner = getUserById(ownerId);
+      if (owner) owner.settings.currentProfileId = profileId;
+      persistState();
+      renderAll();
+    }
+    function persistState() {
+      Storage.save(appState);
+    }
+    function debouncedSave() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => saveCurrentProfile(), 350);
+    }
+    function calcProfileStats(profile) {
+      const values = Object.values(profile.skills || {});
+      const obs = values.filter(v => v === 1).length;
+      const pra = values.filter(v => v === 2).length;
+      const val = values.filter(v => v === 3).length;
+      const pts = sum(values);
+      const pct = Math.round((pts / MAX_POINTS) * 100);
+      const hours = (profile.logs || []).reduce((acc, l) => acc + Number(l.hours || 0), 0);
+      const activeSpecs = SPECS.filter(spec => spec.skills.some(skill => (profile.skills[skill.id] || 0) > 0)).length;
+      return { obs, pra, val, pts, pct, hours, activeSpecs };
+    }
+    function calcSpecScore(profile, spec) {
+      const total = spec.skills.length * 3;
+      const score = spec.skills.reduce((acc, skill) => acc + Number(profile.skills[skill.id] || 0), 0);
+      return { score, pct: total ? Math.round(score / total * 100) : 0 };
+    }
+    // =========================================================
+    // AUTHENTICATION
+    // =========================================================
+    async function initApp() {
+      appState = Storage.load();
+      if (USE_SUPABASE) {
+        sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+      }
+      seedSwatches();
+      seedSpecSelect();
+      buildFilters();
+      buildStars();
+      $('global-total-skills').textContent = TOTAL_SKILLS;
+      bindEvents();
+      showAuth();
+    }
+    function bindEvents() {
+      $('login-btn').addEventListener('click', doLogin);
+      $('demo-admin-btn').addEventListener('click', () => demoLogin('admin@bloc-demo.fr', 'admin123'));
+      $('demo-user-btn').addEventListener('click', () => demoLogin('sophie@bloc-demo.fr', 'user123'));
+    }
+    function showAuth() {
+      $('auth-screen').classList.remove('hidden');
+      $('main-app').classList.add('hidden');
+    }
+    function showApp() {
+      $('auth-screen').classList.add('hidden');
+      $('main-app').classList.remove('hidden');
+      $('user-name-badge').textContent = currentUser?.name || 'Utilisateur';
+      $('user-role-badge').textContent = currentRole.toUpperCase();
+      $('admin-tab-btn').classList.toggle('hidden', !isAdmin());
+      renderAll();
+    }
+    async function doLogin() {
+      const email = val('login-email').trim().toLowerCase();
+      const pwd = val('login-pwd').trim();
+      const errorEl = $('auth-error');
+      errorEl.classList.add('hidden');
+      if (!email || !pwd) {
+        errorEl.textContent = 'Veuillez renseigner l\'email et le mot de passe.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      if (USE_SUPABASE) {
+        errorEl.textContent = 'Mode Supabase non finalisé. Branchez votre auth réelle et vos tables.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      const user = Object.values(appState.users).find(u => u.email.toLowerCase() === email && u.password === pwd);
+      if (!user) {
+        errorEl.textContent = 'Identifiants invalides.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      currentUser = user;
+      currentRole = user.role;
+      appState.currentUserId = user.id;
+      persistState();
+      showApp();
+      toast('Connexion réussie');
+    }
+    function demoLogin(email, password) {
+      $('login-email').value = email;
+      $('login-pwd').value = password;
+      doLogin();
+    }
+    function doLogout() {
+      currentUser = null;
+      currentRole = 'user';
+      viewAsUid = null;
+      viewAsName = null;
+      appState.currentUserId = null;
+      persistState();
+      showAuth();
+      toast('Déconnecté');
+    }
+    // =========================================================
+    // USER MANAGEMENT
+    // =========================================================
+    function seedDemoUsers() {
+      const initial = makeInitialDemoState();
+      appState.users = initial.users;
+      if (!appState.profiles || Object.keys(appState.profiles).length === 0) {
+        appState.profiles = initial.profiles;
+      }
+      persistState();
+      toast('Utilisateurs démo réinitialisés');
+      renderAll();
+    }
+    async function doCreateUser() {
+      if (!isAdmin()) return;
+      const name = val('new-user-name').trim();
+      const email = val('new-user-email').trim().toLowerCase();
+      const password = val('new-user-pwd').trim();
+      const role = val('new-user-role');
+      const errorEl = $('create-user-error');
+      errorEl.classList.add('hidden');
+      if (!name || !email || !password) {
+        errorEl.textContent = 'Tous les champs sont obligatoires.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      if (password.length < 6) {
+        errorEl.textContent = 'Le mot de passe doit contenir au moins 6 caractères.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      if (Object.values(appState.users).some(u => u.email.toLowerCase() === email)) {
+        errorEl.textContent = 'Cet email existe déjà.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      if (USE_SUPABASE) {
+        // Secure Supabase Edge Function hook point.
+        // The server-side function must verify that the current user is admin.
+        errorEl.textContent = 'Branchement Edge Function à compléter dans votre environnement Supabase.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      const newUser = defaultUser({
+        id: 'u_' + cryptoRandom(),
+        name,
+        email,
+        role,
+        password
+      });
+      appState.users[newUser.id] = newUser;
+      persistState();
+      closeCreateUserModal();
+      renderAll();
+      toast(`Compte ${role === 'admin' ? 'administrateur' : 'utilisateur'} créé`);
+    }
+    function changeUserRole(userId, newRole) {
+      if (!isAdmin()) return;
+      const user = getUserById(userId);
+      if (!user) return;
+      user.role = newRole;
+      if (currentUser?.id === userId) currentRole = newRole;
+      persistState();
+      renderAll();
+      toast('Rôle mis à jour');
+    }
+    function impersonateUser(userId) {
+      if (!isAdmin()) return;
+      const user = getUserById(userId);
+      if (!user) return;
+      viewAsUid = user.id;
+      viewAsName = user.name;
+      $('view-as-name').textContent = user.name;
+      $('view-as-banner').classList.remove('hidden');
+      renderAll();
+    }
+    function exitViewAs() {
+      viewAsUid = null;
+      viewAsName = null;
+      $('view-as-banner').classList.add('hidden');
+      renderAll();
+    }
+    // =========================================================
+    // LEARNER MANAGEMENT
+    // =========================================================
+    function openProfileModal() {
+      $('profile-modal').classList.add('open');
+      $('m-name').focus();
+    }
+    function closeProfileModal() {
+      $('profile-modal').classList.remove('open');
+      $('m-name').value = '';
+    }
+    function openCreateUserModal() {
+      if (!isAdmin()) return;
+      $('create-user-modal').classList.add('open');
+    }
+    function closeCreateUserModal() {
+      $('create-user-modal').classList.remove('open');
+      $('new-user-name').value = '';
+      $('new-user-email').value = '';
+      $('new-user-pwd').value = '';
+      $('new-user-role').value = 'user';
+      $('create-user-error').classList.add('hidden');
+    }
+    function confirmProfile() {
+      const name = val('m-name').trim();
+      if (!name) { toast('Saisissez un nom'); return; }
+      const ownerId = effectiveUserId();
+      const owner = getUserById(ownerId);
+      if (!owner) return;
+      const profile = emptyProfile(name, selectedColor, ownerId);
+      appState.profiles[profile.id] = profile;
+      owner.profileIds.push(profile.id);
+      owner.settings.currentProfileId = profile.id;
+      persistState();
+      closeProfileModal();
+      renderAll();
+      toast('Apprenant créé');
+    }
+    function deleteProfile(profileId) {
+      const profile = appState.profiles[profileId];
+      if (!profile) return;
+      const owner = getUserById(profile.ownerId);
+      if (owner) {
+        owner.profileIds = owner.profileIds.filter(id => id !== profileId);
+        if (owner.settings.currentProfileId === profileId) {
+          owner.settings.currentProfileId = owner.profileIds[0] || null;
+        }
+      }
+      delete appState.profiles[profileId];
+      persistState();
+      renderAll();
+      toast('Apprenant supprimé');
+    }
+    function seedDemoProfiles() {
+      const ownerId = effectiveUserId();
+      const owner = getUserById(ownerId);
+      if (!owner) return;
+      const names = ['Profil test bloc', 'Profil démo stérilisation'];
+      names.forEach((name, i) => {
+        const p = emptyProfile(name, COLORS[(i + 3) % COLORS.length], ownerId);
+        Object.keys(p.skills).forEach((key, idx) => p.skills[key] = idx < (8 + i * 4) ? ((idx % 3) + 1) : 0);
+        p.logs.push({ id: 'l_' + cryptoRandom(), date: '2026-03-15', specId: 'STE', hours: 7.5, note: 'Séquence test / démonstration.' });
+        p.learner.tutor = owner.name;
+        p.learner.service = i === 0 ? 'Bloc central' : 'Stérilisation';
+        p.learner.level = i === 0 ? 'Débutant' : 'Intermédiaire';
+        appState.profiles[p.id] = p;
+        owner.profileIds.push(p.id);
+        owner.settings.currentProfileId = p.id;
+      });
+      persistState();
+      renderAll();
+      toast('Profils démo créés');
+    }
+    function saveCurrentProfile() {
+      const profile = getCurrentProfile();
+      if (!profile) return;
+      profile.learner.name = val('t-name').trim();
+      profile.name = profile.learner.name || profile.name;
+      profile.learner.arrival = val('t-arrival');
+      profile.learner.tutor = val('t-tutor').trim();
+      profile.learner.service = val('t-service').trim();
+      profile.learner.level = val('t-level');
+      profile.learner.duration = val('t-duration');
+      profile.bilan.strengths = val('b-strengths');
+      profile.bilan.improve = val('b-improve');
+      profile.bilan.goals = val('b-goals');
+      persistState();
+      renderAll();
+      toast('Données sauvegardées');
+    }
+    function setSkill(profileId, skillId, value) {
+      const profile = appState.profiles[profileId];
+      if (!profile) return;
+      profile.skills[skillId] = value;
+      persistState();
+      renderAll(false);
+    }
+    function addLog() {
+      const profile = getCurrentProfile();
+      if (!profile) return;
+      const date = val('log-date');
+      const specId = val('log-spec');
+      const hours = Number(val('log-hours'));
+      const note = val('log-note').trim();
+      if (!date || !specId || !hours) { toast('Complétez la date, la spécialité et la durée'); return; }
+      profile.logs.unshift({ id: 'l_' + cryptoRandom(), date, specId, hours, note });
+      persistState();
+      setVal('log-date', '');
+      setVal('log-hours', '');
+      setVal('log-note', '');
+      renderAll();
+      toast('Vacation enregistrée');
+    }
+    function removeLog(logId) {
+      const profile = getCurrentProfile();
+      if (!profile) return;
+      profile.logs = profile.logs.filter(l => l.id !== logId);
+      persistState();
+      renderAll();
+      toast('Vacation supprimée');
+    }
+    // =========================================================
+    // RENDER ENGINE
+    // =========================================================
+    function renderAll(refreshCharts = true) {
+      renderProfiles();
+      renderDashboard();
+      renderCompetences();
+      renderProfileForm();
+      renderLogs();
+      renderHoursSummary();
+      renderBilan();
+      renderTeam();
+      renderAdmin();
+      if (refreshCharts) drawCharts();
+      updateGlobalBanner();
+    }
+    function renderProfiles() {
+      const wrap = $('profiles');
+      const profiles = getVisibleProfiles();
+      const current = getCurrentProfile();
+      if (!profiles.length) {
+        wrap.innerHTML = '<div class="empty">Aucun apprenant pour cette vue.</div>';
+        return;
+      }
+      wrap.innerHTML = profiles.map(p => `
+        <div class="profile-chip ${current?.id === p.id ? 'active' : ''}" style="--chip-color:${p.color}" onclick="setCurrentProfile('${p.id}')">
+          <div class="avatar">${esc((p.name || '?').slice(0,2).toUpperCase())}</div>
+          <div class="meta">
+            <div class="name">${esc(p.name)}</div>
+            <div class="sub">${esc(getUserById(p.ownerId)?.name || 'Sans tuteur')}</div>
+          </div>
+          ${isAdmin() ? `<button class="btn btn-sm btn-danger" onclick="event.stopPropagation();deleteProfile('${p.id}')">Suppr.</button>` : ''}
+        </div>
+      `).join('');
+    }
+    function renderDashboard() {
+      const profile = getCurrentProfile();
+      if (!profile) {
+        $('ring-pct').textContent = '0%';
+        $('kpi-pts').textContent = `0 / ${MAX_POINTS} pts`;
+        $('kpi-val').textContent = '0';
+        $('kpi-pra').textContent = '0';
+        $('kpi-obs').textContent = '0';
+        $('kpi-hours').textContent = '0h';
+        return;
+      }
+      const s = calcProfileStats(profile);
+      $('ring-pct').textContent = `${s.pct}%`;
+      $('kpi-pts').textContent = `${s.pts} / ${MAX_POINTS} pts`;
+      $('kpi-val').textContent = s.val;
+      $('kpi-pra').textContent = s.pra;
+      $('kpi-obs').textContent = s.obs;
+      $('kpi-hours').textContent = `${s.hours.toFixed(1)}h`;
+    }
+    function buildFilters() {
+      const wrap = $('filters');
+      const items = [{ id: 'ALL', label: 'Toutes' }, ...SPECS.map(s => ({ id: s.id, label: s.badge }))];
+      wrap.innerHTML = items.map(f => `<button class="btn btn-sm ${activeFilter === f.id ? 'btn-primary' : ''}" onclick="setFilter('${f.id}')">${esc(f.label)}</button>`).join('');
+    }
+    function setFilter(filterId) {
+      activeFilter = filterId;
+      buildFilters();
+      renderCompetences();
+    }
+    function renderCompetences() {
+      const profile = getCurrentProfile();
+      const container = $('competences');
+      if (!profile) {
+        container.innerHTML = '<div class="empty">Aucun profil sélectionné.</div>';
+        return;
+      }
+      const specs = activeFilter === 'ALL' ? SPECS : SPECS.filter(s => s.id === activeFilter);
+      container.innerHTML = specs.map(spec => {
+        const st = calcSpecScore(profile, spec);
+        return `
+          <div class="spec-block">
+            <div class="spec-head" style="--spec-color:${spec.color}">
+              <span class="spec-badge">${esc(spec.badge)}</span>
+              <div class="spec-title">${spec.icon} ${esc(spec.name)}</div>
+              <div>${st.pct}%</div>
+              <div class="progress"><span style="width:${st.pct}%;background:${spec.color}"></span></div>
+            </div>
+            <div class="skills">
+              ${spec.skills.map(skill => {
+                const v = profile.skills[skill.id] || 0;
+                const status = ['Non évaluée', 'Observée', 'En pratique', 'Validée'][v];
+                return `
+                  <div class="skill">
+                    <div class="skill-top">
+                      <div class="skill-name">${esc(skill.n)}</div>
+                      <div class="levels">
+                        ${[0,1,2,3].map(level => `<button class="lvl ${v === level ? 'active' : ''}" onclick="setSkill('${profile.id}','${skill.id}',${level})">${level}</button>`).join('')}
+                      </div>
+                    </div>
+                    <div class="skill-status">${status}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+    function renderProfileForm() {
+      const profile = getCurrentProfile();
+      if (!profile) {
+        ['t-name','t-arrival','t-tutor','t-service','t-level','t-duration','b-strengths','b-improve','b-goals'].forEach(id => setVal(id, ''));
+        return;
+      }
+      setVal('t-name', profile.learner.name || profile.name);
+      setVal('t-arrival', profile.learner.arrival);
+      setVal('t-tutor', profile.learner.tutor);
+      setVal('t-service', profile.learner.service);
+      setVal('t-level', profile.learner.level);
+      setVal('t-duration', profile.learner.duration);
+      setVal('b-strengths', profile.bilan.strengths);
+      setVal('b-improve', profile.bilan.improve);
+      setVal('b-goals', profile.bilan.goals);
+    }
+    function renderLogs() {
+      const profile = getCurrentProfile();
+      const logsEl = $('logs');
+      if (!profile || !profile.logs.length) {
+        logsEl.innerHTML = '<div class="empty">Aucune vacation enregistrée.</div>';
+        return;
+      }
+      logsEl.innerHTML = profile.logs.map(log => `
+        <div class="log-row">
+          <span>${esc(log.date)}</span>
+          <span><span class="pill">${esc(specLabel(log.specId))}</span></span>
+          <span>${Number(log.hours).toFixed(1)}h</span>
+          <span>${esc(log.note || '')}</span>
+          <button class="btn btn-sm btn-danger" onclick="removeLog('${log.id}')">×</button>
+        </div>
+      `).join('');
+    }
+    function renderHoursSummary() {
+      const profile = getCurrentProfile();
+      const box = $('hours-summary');
+      if (!profile) { box.innerHTML = '<div class="empty">Aucun profil sélectionné.</div>'; return; }
+      const totals = {};
+      profile.logs.forEach(log => {
+        totals[log.specId] = (totals[log.specId] || 0) + Number(log.hours || 0);
+      });
+      const rows = Object.entries(totals).sort((a,b) => b[1] - a[1]);
+      if (!rows.length) { box.innerHTML = '<div class="empty">Aucune heure enregistrée.</div>'; return; }
+      box.innerHTML = rows.map(([specId, h]) => `
+        <div class="eval-row"><span>${esc(specLabel(specId))}</span><strong>${h.toFixed(1)}h</strong></div>
+      `).join('');
+    }
+    function buildStars() {
+      ['tech','auto','rigu','comm','stre'].forEach(key => {
+        const holder = $('stars-' + key);
+        holder.innerHTML = [1,2,3,4,5].map(v => `<button class="star" data-key="${key}" data-value="${v}" onclick="setRating('${key}',${v})">★</button>`).join('');
+      });
+    }
+    function setRating(key, value) {
+      const profile = getCurrentProfile();
+      if (!profile) return;
+      profile.bilan.ratings[key] = value;
+      persistState();
+      renderBilan();
+    }
+    function renderBilan() {
+      const profile = getCurrentProfile();
+      const summary = $('bilan-summary');
+      if (!profile) { summary.innerHTML = '<div class="empty">Aucun profil sélectionné.</div>'; return; }
+      const ratings = profile.bilan.ratings;
+      Object.entries(ratings).forEach(([key, val]) => {
+        Array.from($('stars-' + key).querySelectorAll('.star')).forEach((star, i) => {
+          star.classList.toggle('on', i < val);
+        });
+      });
+      const avg = (sum(Object.values(ratings)) / 5).toFixed(1);
+      summary.innerHTML = `
+        <div class="eval-row"><span>Nom</span><strong>${esc(profile.name)}</strong></div>
+        <div class="eval-row"><span>Service</span><strong>${esc(profile.learner.service || '—')}</strong></div>
+        <div class="eval-row"><span>Niveau initial</span><strong>${esc(profile.learner.level || '—')}</strong></div>
+        <div class="eval-row"><span>Note moyenne</span><strong>${avg}/5</strong></div>
+      `;
+    }
+    function renderTeam() {
+      const body = $('team-body');
+      const profiles = getVisibleProfiles();
+      if (!profiles.length) { body.innerHTML = '<tr><td colspan="8" class="empty">Aucun apprenant.</td></tr>'; return; }
+      body.innerHTML = profiles.map(profile => {
+        const s = calcProfileStats(profile);
+        const level = s.pct >= 70 ? 'Avancé' : s.pct >= 35 ? 'Intermédiaire' : 'Débutant';
+        return `
+          <tr>
+            <td>${esc(profile.name)}</td>
+            <td>${s.pct}%</td>
+            <td>${s.val}</td>
+            <td>${s.pra}</td>
+            <td>${s.obs}</td>
+            <td>${s.hours.toFixed(1)}h</td>
+            <td>${s.activeSpecs}</td>
+            <td>${level}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+    function renderAdmin() {
+      if (!isAdmin()) return;
+      const users = Object.values(appState.users).sort((a,b) => a.name.localeCompare(b.name));
+      $('admin-stat-users').textContent = users.length;
+      $('admin-stat-learners').textContent = Object.keys(appState.profiles).length;
+      const hours = Object.values(appState.profiles).reduce((acc, p) => acc + calcProfileStats(p).hours, 0);
+      $('admin-stat-hours').textContent = `${hours.toFixed(1)}h`;
+      const pcts = Object.values(appState.profiles).map(p => calcProfileStats(p).pct);
+      $('admin-stat-pct').textContent = `${pcts.length ? Math.round(sum(pcts)/pcts.length) : 0}%`;
+      $('admin-user-list').innerHTML = users.map(user => {
+        const learnerCount = Object.values(appState.profiles).filter(p => p.ownerId === user.id).length;
+        return `
+          <div class="card" style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;gap:14px;align-items:center;flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:800">${esc(user.name)}</div>
+                <div style="color:var(--text-muted);font-size:12px">${esc(user.email)} · ${learnerCount} apprenant(s)</div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <select onchange="changeUserRole('${user.id}', this.value)">
+                  <option value="user" ${user.role === 'user' ? 'selected' : ''}>Utilisateur</option>
+                  <option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Administrateur</option>
+                </select>
+                <button class="btn btn-sm" onclick="impersonateUser('${user.id}')">Voir sa vue</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      const allProfiles = Object.values(appState.profiles).sort((a,b) => a.name.localeCompare(b.name));
+      $('admin-all-learners').innerHTML = allProfiles.length ? allProfiles.map(p => {
+        const s = calcProfileStats(p);
+        const level = s.pct >= 70 ? 'Avancé' : s.pct >= 35 ? 'Intermédiaire' : 'Débutant';
+        const owner = getUserById(p.ownerId);
+        return `
+          <tr>
+            <td>${esc(owner?.name || '—')}</td>
+            <td>${esc(p.name)}</td>
+            <td>${s.pct}%</td>
+            <td>${s.val}</td>
+            <td>${s.hours.toFixed(1)}h</td>
+            <td>${level}</td>
+            <td>${esc(p.learner.service || '—')}</td>
+            <td><button class="btn btn-sm" onclick="impersonateUser('${p.ownerId}')">Ouvrir</button></td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="8" class="empty">Aucun apprenant.</td></tr>';
+    }
+    function updateGlobalBanner() {
+      const visibleProfiles = getVisibleProfiles();
+      $('global-learners').textContent = visibleProfiles.length;
+      const hours = visibleProfiles.reduce((acc, p) => acc + calcProfileStats(p).hours, 0);
+      $('global-team-hours').textContent = `${hours.toFixed(1)}h`;
+      const pcts = visibleProfiles.map(p => calcProfileStats(p).pct);
+      $('global-team-pct').textContent = `${pcts.length ? Math.round(sum(pcts)/pcts.length) : 0}%`;
+    }
+    // =========================================================
+    // CHARTS (Chart.js)
+    // =========================================================
+    function destroyChart(id) {
+      if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+    }
+    function drawCharts() {
+      const profile = getCurrentProfile();
+      ['chart-ring','chart-stacks','chart-radar','chart-timeline','chart-hbar'].forEach(destroyChart);
+      if (!profile) return;
+      const s = calcProfileStats(profile);
+      charts['chart-ring'] = new Chart($('chart-ring'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Progression', 'Reste'],
+          datasets: [{ data: [s.pct, 100 - s.pct], borderWidth: 0 }]
+        },
+        options: { cutout: '72%', plugins: { legend: { display: false } } }
+      });
+      charts['chart-stacks'] = new Chart($('chart-stacks'), {
+        type: 'bar',
+        data: {
+          labels: ['Profil actif'],
+          datasets: [
+            { label: 'Observées', data: [s.obs] },
+            { label: 'En pratique', data: [s.pra] },
+            { label: 'Validées', data: [s.val] }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } }
+      });
+      charts['chart-radar'] = new Chart($('chart-radar'), {
+        type: 'radar',
+        data: {
+          labels: SPECS.map(s => s.short),
+          datasets: [{ label: profile.name, data: SPECS.map(spec => calcSpecScore(profile, spec).pct) }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { r: { beginAtZero: true, max: 100 } } }
+      });
+      const logs = [...profile.logs].sort((a,b) => a.date.localeCompare(b.date));
+      charts['chart-timeline'] = new Chart($('chart-timeline'), {
+        type: 'line',
+        data: {
+          labels: logs.map(l => l.date),
+          datasets: [{ label: 'Heures', data: logs.map(l => l.hours) }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+      charts['chart-hbar'] = new Chart($('chart-hbar'), {
+        type: 'bar',
+        data: {
+          labels: SPECS.map(s => s.short),
+          datasets: [{ label: 'Score %', data: SPECS.map(spec => calcSpecScore(profile, spec).pct) }]
+        },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { beginAtZero: true, max: 100 } } }
+      });
+    }
+    // =========================================================
+    // UI UTILITIES
+    // =========================================================
+    function showTab(tab, btn) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      $('tab-' + tab).classList.add('active');
+      if (tab === 'dashboard') drawCharts();
+    }
+    function seedSwatches() {
+      $('swatches').innerHTML = COLORS.map((c, i) => `<button class="swatch ${i===0 ? 'active' : ''}" style="background:${c}" onclick="selectColor('${c}', this)"></button>`).join('');
+    }
+    function selectColor(color, el) {
+      selectedColor = color;
+      document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+      el.classList.add('active');
+    }
+    function seedSpecSelect() {
+      $('log-spec').innerHTML = SPECS.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+    }
+    function exportData() {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'pilotage-formation-export.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    // =========================================================
+    // INIT
+    // =========================================================
+    initApp();
+  </script>
+</body>
+</html>
